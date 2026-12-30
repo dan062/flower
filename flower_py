@@ -1,0 +1,291 @@
+import turtle
+import math
+import random
+
+random.seed(7)
+
+screen = turtle.Screen()
+screen.setup(1100, 800)
+screen.bgcolor("#080d1b")
+screen.title("Rosa Noturna | Florescimento")
+screen.tracer(0)
+
+t = turtle.Turtle()
+t.hideturtle()
+t.speed(0)
+
+def move(x, y):
+    t.penup()
+    t.goto(x, y)
+
+def dot(x, y, size, color):
+    move(x, y)
+    t.dot(size, color)
+
+def shape(points, fill, edge=None, width=1):
+    move(*points[0])
+    t.color(edge or fill, fill)
+    t.pensize(width)
+    t.pendown()
+    t.begin_fill()
+    for p in points[1:]:
+        t.goto(*p)
+    t.goto(*points[0])
+    t.end_fill()
+    t.penup()
+
+def curve(points, color, width=1):
+    if len(points) < 2:
+        return
+    move(*points[0])
+    t.pencolor(color)
+    t.pensize(width)
+    t.pendown()
+    for p in points[1:]:
+        t.goto(*p)
+    t.penup()
+
+def bezier(p0, p1, p2, p3, steps=35):
+    points = []
+    for i in range(steps + 1):
+        u = i / steps
+        v = 1 - u
+        x = v**3*p0[0] + 3*v*v*u*p1[0] + 3*v*u*u*p2[0] + u**3*p3[0]
+        y = v**3*p0[1] + 3*v*v*u*p1[1] + 3*v*u*u*p2[1] + u**3*p3[1]
+        points.append((x, y))
+    return points
+
+def blend(a, b, f):
+    a = a.lstrip("#")
+    b = b.lstrip("#")
+    rgb = []
+    for i in (0, 2, 4):
+        x = int(a[i:i+2], 16)
+        y = int(b[i:i+2], 16)
+        rgb.append(round(x + (y-x)*f))
+    return "#%02x%02x%02x" % tuple(rgb)
+
+stars = [
+    (random.uniform(-535, 535),
+     random.uniform(-380, 380),
+     random.uniform(1, 3))
+    for _ in range(260)
+]
+
+def sky():
+    for i in range(80):
+        y = -400 + i*10
+        c = blend("#19213a", "#050817", i/79)
+        shape([(-550,y), (550,y), (550,y+11), (-550,y+11)], c)
+
+    for x, y, size in stars:
+        dot(x, y, size, "#a9b7d2")
+
+def moon():
+    x, y = 370, 265
+
+    for size, color in [
+        (145, "#11192c"),
+        (125, "#182238"),
+        (105, "#243047"),
+        (85, "#d3d8df"),
+        (75, "#e9e9df")
+    ]:
+        dot(x, y, size, color)
+
+    dot(x+30, y+15, 70, "#182238")
+
+stem_points = bezier(
+    (5,-390), (-45,-210), (45,-90), (0,105), 100
+)
+
+def stem(progress):
+    n = max(2, int(len(stem_points)*progress))
+    points = stem_points[:n]
+    curve(points, "#173d29", 17)
+    curve(points, "#28643d", 11)
+    curve([(x-2,y) for x,y in points], "#51875a", 3)
+
+def leaf(x, y, angle, length, width, progress):
+    if progress <= 0:
+        return
+
+    length *= progress
+    width *= progress
+
+    a = math.radians(angle)
+    c, s = math.cos(a), math.sin(a)
+
+    def transform(px, py):
+        return (x+px*c-py*s, y+px*s+py*c)
+
+    upper = bezier(
+        (0,0), (length*.25,width),
+        (length*.72,width*.8), (length,0)
+    )
+
+    lower = bezier(
+        (length,0), (length*.7,-width*.7),
+        (length*.25,-width), (0,0)
+    )
+
+    shape(
+        [transform(*p) for p in upper+lower],
+        "#245c36", "#153e29", 2
+    )
+
+    middle = bezier(
+        (0,0), (length*.3,3),
+        (length*.7,5), (length,0)
+    )
+
+    shape(
+        [transform(*p) for p in upper+list(reversed(middle))],
+        "#397a48"
+    )
+
+    curve([transform(*p) for p in middle], "#83a96b", 2)
+
+    for i in range(1, 7):
+        u = i/8
+        px = length*u
+        w = width*math.sin(math.pi*u)*.65
+
+        for side in (-1, 1):
+            vein = bezier(
+                (px,0),
+                (px+length*.05,side*w*.3),
+                (px+length*.1,side*w*.7),
+                (px+length*.14,side*w)
+            )
+            curve(
+                [transform(*p) for p in vein],
+                "#55865a", 1
+            )
+
+palettes = [
+    ("#65132e","#9b2447","#410d23","#c84a69"),
+    ("#851738","#bc3458","#5c102b","#e36783"),
+    ("#a82048","#d94b70","#781633","#f5869e"),
+    ("#c53458","#ed6688","#982342","#ff9fb3"),
+    ("#d84a6d","#f784a0","#ad3154","#ffb6c6"),
+    ("#e96b89","#ffa2b7","#c04466","#ffd0da"),
+    ("#c74769","#f68ca3","#922542","#ffb5c8")
+]
+
+radii = [165,143,121,100,79,57,35]
+counts = [9,9,8,8,7,6,5]
+
+def petals(cx, cy, radius, count, palette, rotation, progress):
+    for i in range(count):
+        a = math.radians(rotation+i*360/count)
+        c, s = math.cos(a), math.sin(a)
+
+        r = radius*(.30+.70*progress)
+        spread = .25+.75*progress
+
+        def transform(x, y):
+            y *= spread
+            return (cx+x*c-y*s, cy+x*s+y*c)
+
+        left = bezier(
+            (0,0), (r*.35,-r*.38),
+            (r*.98,-r*.46), (r,0)
+        )
+
+        right = bezier(
+            (r,0), (r*.95,r*.38),
+            (r*.35,r*.36), (0,0)
+        )
+
+        shape(
+            [transform(*p) for p in left+right],
+            palette[0], palette[2], 2
+        )
+
+        inner = bezier(
+            (0,0), (r*.32,-r*.22),
+            (r*.8,-r*.32), (r*.96,0)
+        )
+
+        upper = bezier(
+            (r*.96,0), (r*.7,r*.12),
+            (r*.3,r*.2), (0,0)
+        )
+
+        shape(
+            [transform(*p) for p in inner+upper],
+            palette[1]
+        )
+
+        curve(
+            [transform(*p) for p in left[16:]],
+            palette[3], 2
+        )
+
+def rose(progress):
+    for i in range(len(radii)):
+        delay = i*.045
+        p = max(0, min(1, (progress-delay)/(1-delay)))
+
+        petals(
+            0, 105, radii[i], counts[i],
+            palettes[i], i*23, p
+        )
+
+    dot(0,105,20,"#78172f")
+    dot(2,108,14,"#b93556")
+    dot(4,110,7,"#f28ca3")
+
+def dew():
+    drops = [
+        (-95,150,7), (80,175,6),
+        (-65,210,5), (40,225,8),
+        (115,115,5), (-40,55,6),
+        (65,75,4)
+    ]
+
+    for x,y,r in drops:
+        dot(x,y,r+2,"#87334e")
+        dot(x,y,r,"#f5a7bd")
+        dot(x-r*.2,y+r*.2,r*.35,"#fff1f4")
+
+def smooth(x):
+    x = max(0, min(1, x))
+    return x*x*(3-2*x)
+
+def animate(frame=0):
+    total = 120
+
+    t.clear()
+
+    sky()
+    moon()
+
+    growth = smooth(frame/35)
+    opening = smooth((frame-35)/75)
+
+    stem(growth)
+
+    leaf(-12,-110,155,155,40,
+         smooth((frame-18)/20))
+
+    leaf(5,-180,25,170,45,
+         smooth((frame-10)/20))
+
+    leaf(-8,-265,150,120,32,
+         smooth((frame-5)/20))
+
+    if frame >= 35:
+        rose(opening)
+
+    if frame >= 115:
+        dew()
+
+    screen.update()
+
+    if frame < total:
+        screen.ontimer(lambda: animate(frame+1), 60)
+
+animate()
+turtle.done()
